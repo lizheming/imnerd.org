@@ -53,6 +53,19 @@
       }
     },
     {
+      "src": "^/rss[.]xml$",
+      "methods": ["GET", "HEAD"],
+      "missing": [
+        { "type": "header", "key": "cookie" },
+        { "type": "header", "key": "authorization" },
+        { "type": "query", "key": "preview" }
+      ],
+      "headers": {
+        "Vercel-CDN-Cache-Control": "public, s-maxage=86400"
+      },
+      "dest": "/main.js"
+    },
+    {
       "src": "^/(?!(?:admin|api|mcp|oauth)(?:/|[.]|$)|[.]well-known/).*[.](?:html|xml)$",
       "caseSensitive": false,
       "methods": ["GET", "HEAD"],
