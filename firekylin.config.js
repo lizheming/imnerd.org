@@ -27,6 +27,7 @@ module.exports = {
     "port": 8360,
     "proxy": true
   },
+  migrations: 'external',
   // "database": {
   //   "type": "postgresql",
   //   "host": POSTGRES_HOST,
