@@ -28,6 +28,11 @@ module.exports = {
     "proxy": true
   },
   migrations: 'external',
+  cache: {
+    globalConfig: {
+      writeToken: process.env.FK_CACHE_GLOBAL_CONFIG_WRITE_TOKEN
+    },
+  },
   // "database": {
   //   "type": "postgresql",
   //   "host": POSTGRES_HOST,
