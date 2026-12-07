@@ -2,9 +2,10 @@
   "name": "firekylin-blog",
   "private": true,
   "scripts": {
-    "start": "set -a && source .env && set +a &&firekylin",
+    "start": "node --env-file-if-exists=.env ./node_modules/firekylin/bin/firekylin.js",
     "dev": "firekylin -D",
-    "build": "node ./scripts/build-static.js"
+    "build": "node ./scripts/build-static.js",
+    "migrate:sqlite": "node --env-file-if-exists=.env ./scripts/migrate-postgres-to-sqlite.js"
   },
   "dependencies": {
     "firekylin": "2.19.8",
@@ -15,7 +16,11 @@
     "firekylin-plugin-ai-provider-deepseek": "1.3.0",
     "firekylin-plugin-ai-provider-openai": "1.4.0"
   },
+  "devDependencies": {
+    "pg": "^8.23.1"
+  },
   "overrides": {
+    "think-model-sqlite": "^3.0.1",
     "think-loader": "1.2.4"
   }
 }

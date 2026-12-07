@@ -18,7 +18,8 @@
         "includeFiles": [
           "firekylin.config.js",
           "widgets/**",
-          "data/**",
+          "data/douban/**",
+          "data/slides.json",
           "themes/**",
           "uploads/**",
           "node_modules/firekylin/firekylin.pgsql",
