@@ -1,14 +1,12 @@
 'use strict';
 
-const { spawn } = require('node:child_process');
-const { createReadStream, createWriteStream } = require('node:fs');
-const { mkdtemp, rm, stat } = require('node:fs/promises');
+const { createHash } = require('node:crypto');
+const { createReadStream } = require('node:fs');
+const { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } = require('node:fs/promises');
 const { createRequire } = require('node:module');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { backup, DatabaseSync } = require('node:sqlite');
-const { pipeline } = require('node:stream/promises');
-const { createGzip } = require('node:zlib');
 
 const maxAttachmentBytes = 16 * 1024 * 1024;
 
@@ -42,32 +40,37 @@ async function snapshotDatabase(sourcePath, targetPath) {
   }
 }
 
-async function encryptSnapshot(source, target, recipient) {
-  const child = spawn('age', ['--encrypt', '--recipient', recipient], {
-    stdio: ['pipe', 'pipe', 'ignore'],
-  });
-  const done = new Promise((resolve, reject) => {
-    child.once('error', reject);
-    child.once('close', code => code === 0 ? resolve() : reject(new Error('age encryption failed')));
-  });
+async function md5(file) {
+  const hash = createHash('md5');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex');
+}
+
+async function lastSent(file) {
   try {
-    await Promise.all([
-      done,
-      pipeline(createReadStream(source), createGzip(), child.stdin),
-      pipeline(child.stdout, createWriteStream(target, { mode: 0o600, flags: 'wx' })),
-    ]);
+    return (await readFile(file, 'utf8')).trim();
   } catch (error) {
-    child.kill();
-    await Promise.allSettled([done]);
-    throw error;
+    if (error.code !== 'ENOENT') throw error;
+    return '';
+  }
+}
+
+async function recordSent(dir, file, hash) {
+  const stage = await mkdtemp(path.join(dir, '.last-sent-'));
+  try {
+    const data = path.join(stage, 'md5');
+    await writeFile(data, hash + '\n', { mode: 0o600, flag: 'wx' });
+    await rename(data, file);
+  } finally {
+    await rm(stage, { recursive: true, force: true });
   }
 }
 
 async function run(env = process.env, { makeTransport, now = new Date() } = {}) {
   const sourcePath = required(env, 'FK_DB_PATH');
   if (!path.isAbsolute(sourcePath)) throw new Error('FK_DB_PATH must be absolute');
-  const publicKey = required(env, 'BACKUP_AGE_RECIPIENT');
-  if (!/^age1[0-9a-z]+$/.test(publicKey)) throw new Error('Expected an age public recipient');
+  const stateDir = required(env, 'BACKUP_STATE_DIR');
+  if (!path.isAbsolute(stateDir)) throw new Error('BACKUP_STATE_DIR must be absolute');
   const to = emailAddress(env, 'BACKUP_TO');
   const from = emailAddress(env, 'BACKUP_FROM');
   const host = required(env, 'BACKUP_SMTP_HOST');
@@ -88,14 +91,15 @@ async function run(env = process.env, { makeTransport, now = new Date() } = {}) 
   }).format(now);
   const temp = await mkdtemp(path.join(tmpdir(), 'imnerd-sqlite-'));
   try {
-    const snapshot = path.join(temp, 'snapshot.sqlite');
-    const filename = 'imnerd-' + date + '.sqlite.gz.age';
-    const encrypted = path.join(temp, filename);
+    await mkdir(stateDir, { recursive: true, mode: 0o700 });
+    const checkpoint = path.join(stateDir, 'last-sent.md5');
+    const filename = 'imnerd-' + date + '.sqlite';
+    const snapshot = path.join(temp, filename);
     await snapshotDatabase(sourcePath, snapshot);
-    await encryptSnapshot(snapshot, encrypted, publicKey);
-    await rm(snapshot);
-    const size = (await stat(encrypted)).size;
-    if (!size || size > maxAttachmentBytes) throw new Error('Encrypted attachment is empty or exceeds 16 MiB');
+    const hash = await md5(snapshot);
+    if (hash === await lastSent(checkpoint)) return 'unchanged';
+    const size = (await stat(snapshot)).size;
+    if (!size || size > maxAttachmentBytes) throw new Error('SQLite attachment is empty or exceeds 16 MiB');
     const mailer = makeTransport({
       host, port, secure: port === 465, requireTLS: port === 587, auth,
       connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 30000,
@@ -104,8 +108,8 @@ async function run(env = process.env, { makeTransport, now = new Date() } = {}) 
       const message = await mailer.sendMail({
         from, to, envelope: { from, to: [to] },
         subject: 'imnerd.org SQLite 每日备份｜' + date,
-        text: '附件是加密的 SQLite 数据库快照，不包含 uploads 目录。',
-        attachments: [{ filename, path: encrypted, contentType: 'application/octet-stream' }],
+        text: '附件是 SQLite 数据库快照，不包含 uploads 目录。',
+        attachments: [{ filename, path: snapshot, contentType: 'application/vnd.sqlite3' }],
         disableUrlAccess: true,
       });
       if (message.accepted?.length !== 1 || message.accepted[0] !== to) {
@@ -114,16 +118,19 @@ async function run(env = process.env, { makeTransport, now = new Date() } = {}) 
     } finally {
       mailer.close();
     }
+    await recordSent(stateDir, checkpoint, hash);
+    return 'sent';
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
 }
 
 if (require.main === module) {
-  run().then(() => console.log('Encrypted SQLite backup accepted by SMTP')).catch(error => {
+  run().then(status => console.log(status === 'sent' ?
+    'SQLite backup accepted by SMTP' : 'SQLite snapshot unchanged, no email sent')).catch(error => {
     console.error('SQLite backup failed:', /^[A-Z0-9_]+$/.test(error.code || '') ? error.code :
       error.message.startsWith('Missing ') || error.message.startsWith('Invalid ') ||
-      /^(?:SQLite (?:source|snapshot)|age encryption|Encrypted attachment|SMTP did not|FK_DB_PATH |BACKUP_PROJECT_DIR |Expected )/.test(error.message)
+      /^(?:SQLite (?:source|snapshot|attachment)|SMTP did not|FK_DB_PATH |BACKUP_STATE_DIR |BACKUP_PROJECT_DIR |Expected )/.test(error.message)
         ? error.message : 'check configuration and provider status');
     process.exitCode = 1;
   });
