@@ -33,3 +33,12 @@ Vercel Functions 的可写文件系统是临时目录。线上切换到 SQLite �
 然后从 `main` 在 Actions 手动运行 **Deploy blog to Weeny**。工作流部署到已有的 `imnerd-org`，
 沿用 Weeny 上保存的构建、启动和健康检查命令。锁文件只在临时目录生成，不提交仓库。
 数据库和上传文件继续放在 Weeny 的持久目录。不会部署 Cloudflare Worker，也不会在合并 PR 时自动部署。
+
+## SQLite 每日邮件备份（Weeny）
+
+`node scripts/backup-sqlite-email.cjs` 用 SQLite Online Backup API 生成一致快照，不复制运行中的原库。快照须通过 `PRAGMA integrity_check`。若快照文件的 MD5 与上次被 SMTP 接受的备份一致，本次不发邮件；发送失败不更新 MD5。邮件附件是原始 `.sqlite` 文件，不加密，不包含 `uploads`。不要把原库、快照或 SMTP 凭据提交到 Git。
+
+- 用能读取原库及 WAL/SHM 文件的服务账号运行，Node 版本及依赖沿用博客部署。将脚本安装到不随发布轮换删除的运维目录，`BACKUP_PROJECT_DIR` 指向当前已安装 Firekylin 的应用目录。
+- 在仅管理员可访问的 systemd `EnvironmentFile` 配置 `FK_DB_PATH`（绝对路径）、`BACKUP_PROJECT_DIR`、`BACKUP_STATE_DIR`（仅服务账号可写的持久目录）、`BACKUP_TO`、`BACKUP_FROM`、`BACKUP_SMTP_HOST`、`BACKUP_SMTP_USER`、`BACKUP_SMTP_PASS`，以及可选的 `BACKUP_SMTP_PORT`（默认 465，也支持强制 STARTTLS 的 587）。只配置站点所有者的收件地址，避免抄送或自动转发。发件地址须是 SMTP 平台允许的地址。
+- 用单个 systemd `Type=oneshot` 服务运行上述命令，配置 `UMask=0077`、`PrivateTmp=true` 和 `TimeoutStartSec=5min`，不要并行启动多个进程。timer 使用 `OnCalendar=*-*-* 08:17:00 Asia/Shanghai` 和 `Persistent=true`。先手动执行一次，确认收件并在另一目录执行 `sqlite3 backup.sqlite 'PRAGMA integrity_check;'`，之后再启用 timer。SMTP 接受不等于到达收件箱。附件超过 16 MiB 会让运行报错，不会上传到其他地方。
+- 用 `node --test scripts/backup-sqlite-email.test.cjs` 验证在线快照、恢复及 MD5 跳过行为。
