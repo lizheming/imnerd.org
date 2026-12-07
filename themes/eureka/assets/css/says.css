@@ -16,7 +16,8 @@
 .says-images a { display:block; flex:0 0 160px; height:160px; overflow:hidden; border-radius:.35rem; }
 .says-images img { width:100%; height:100%; object-fit:cover; transition:transform .2s; }
 .says-images a:hover img { transform:scale(1.04); }
-.says-card audio { display:block; max-width:100%; margin-top:1rem; }
+.says-card audio,.says-card video { display:block; max-width:100%; margin-top:1rem; }
+.says-card video { max-height:70vh; border-radius:.35rem; background:#000; }
 .says-link { display:flex; align-items:center; gap:1rem; margin-top:1rem; padding:1rem; border:1px solid var(--border,#e2e8f0); border-radius:.3rem; overflow-wrap:anywhere; }
 .says-link img { width:64px; height:64px; object-fit:cover; }
 .says-link small { display:block; color:var(--color-secondary-text,var(--secondary-text)); }

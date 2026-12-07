@@ -34,6 +34,10 @@ const returnPath = firekylin.ctx.state.originalPermalink || firekylin.ctx.url;
 const loginTarget = /^\/(?![/\\])/.test(returnPath) ? returnPath : '/';
 const pagination = {currentPage: result.page, totalPages: Math.max(1, Math.ceil(result.total / result.pageSize))};
 const safeUrl = value => { try { const url = new URL(value); return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password ? url.href : ''; } catch { return ''; } };
+const safeMediaUrl = value => {
+  if (typeof value !== 'string' || /[\\\u0000-\u001f\u007f]/.test(value)) return '';
+  return /^\/(?!\/)/.test(value) ? value : safeUrl(value);
+};
 %>
 <% block('title', () => { %><%= archive.have() ? archive.title() : '微博' %> - <%= site.title() %><% }) %>
 <% block('headers', () => { %>
@@ -61,6 +65,7 @@ const safeUrl = value => { try { const url = new URL(value); return ['http:', 'h
   <% for (const item of result.items) {
     const interaction = interactions.row.entries[item.id];
     const canComment = Boolean(interaction?.thread);
+    const mediaUrl = safeMediaUrl(item.mediaUrl);
     const source = ({qq: 'QQ', feishu: '飞书', wechat: '微信', '微信公众号': '微信', wecom: '企业微信'})[String(item.source).toLowerCase()] || item.source || 'Firekylin';
   %>
     <article class="says-card<%= item.status === 'private' ? ' says-card-private' : '' %>" id="say-<%= item.id %>">
@@ -71,8 +76,10 @@ const safeUrl = value => { try { const url = new URL(value); return ['http:', 'h
       <% for (const [index, image] of (item.images || []).entries()) { const url = safeUrl(image); if (!url) continue; %>
         <a href="<%= url %>" data-says-image><img src="<%= url %>" alt="微博图片 <%= index + 1 %>" loading="lazy" decoding="async"></a>
       <% } %></div>
-      <% } else if (item.kind === 'voice' && safeUrl(item.mediaUrl)) { %>
-        <audio controls preload="none" src="<%= safeUrl(item.mediaUrl) %>"></audio>
+      <% } else if (item.kind === 'voice' && mediaUrl) { %>
+        <audio controls preload="none" src="<%= mediaUrl %>"></audio>
+      <% } else if (item.kind === 'video' && mediaUrl) { %>
+        <video controls playsinline preload="none" aria-label="微博视频" src="<%= mediaUrl %>"></video>
       <% } else if (['link', 'music'].includes(item.kind) && safeUrl(item.url)) { %>
         <a class="says-link" href="<%= safeUrl(item.url) %>" target="_blank" rel="noopener noreferrer nofollow">
         <% if (safeUrl(item.cover)) { %><img src="<%= safeUrl(item.cover) %>" alt="" loading="lazy"><% } %>
