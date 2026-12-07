@@ -33,3 +33,22 @@ Vercel Functions 的可写文件系统是临时目录。线上切换到 SQLite �
 然后从 `main` 在 Actions 手动运行 **Deploy blog to Weeny**。工作流部署到已有的 `imnerd-org`，
 沿用 Weeny 上保存的构建、启动和健康检查命令。锁文件只在临时目录生成，不提交仓库。
 数据库和上传文件继续放在 Weeny 的持久目录。不会部署 Cloudflare Worker，也不会在合并 PR 时自动部署。
+
+## SQLite 每日邮件备份（Weeny）
+
+`node scripts/backup-sqlite-email.cjs` 只读打开线上数据库，使用 SQLite Online Backup API 生成一致快照，通过 `PRAGMA integrity_check` 后压缩并用 `age` 加密。邮件只包含 `.sqlite.gz.age` 附件，不包括 `uploads`。不要将原库、SMTP 凭据或解密私钥放进 Git。
+
+- 在自己的设备执行 `age-keygen -o ~/imnerd-backup.agekey`，妥善保存私钥及其离线副本。服务器只配置输出里的 `age1…` 公钥。
+- 在 Weeny 安装 `age`。用能读取原库及 WAL/SHM 文件的服务账号来运行备份，Node 版本及依赖沿用博客部署。把脚本放在不会被发布轮换删除的运维目录，`BACKUP_PROJECT_DIR` 指向当前仍装有 Firekylin 的应用目录。
+- 通过仅管理员可访问的 systemd `EnvironmentFile` 设置 `FK_DB_PATH`（绝对路径）、`BACKUP_PROJECT_DIR`、`BACKUP_AGE_RECIPIENT`、`BACKUP_TO`、`BACKUP_FROM`、`BACKUP_SMTP_HOST`、`BACKUP_SMTP_USER`、`BACKUP_SMTP_PASS`，以及可选的 `BACKUP_SMTP_PORT`（默认 465，或使用强制 STARTTLS 的 587）。发件地址须是 SMTP 平台允许的地址。优先使用专用的低权限 SMTP 凭据。
+- 用 `Type=oneshot` 服务运行上述命令，配置 `UMask=0077`、`PrivateTmp=true` 和 `TimeoutStartSec=5min`。对应 timer 可用 `OnCalendar=*-*-* 08:17:00 Asia/Shanghai` 和 `Persistent=true`。先手动执行服务、确认收件并试解密，之后再启用 timer。SMTP 接受不等于已经进入收件箱。超过 16 MiB 的加密附件会让备份报错，不会拆分或上传到其他地方。
+
+在本地核对恢复，输出到新文件，不要覆盖运行中的数据库：
+
+```sh
+age --decrypt -i ~/imnerd-backup.agekey imnerd-YYYY-MM-DD.sqlite.gz.age > restored.sqlite.gz
+gzip -dk restored.sqlite.gz
+sqlite3 restored.sqlite 'PRAGMA integrity_check;'
+```
+
+可用 `node --test scripts/backup-sqlite-email.test.cjs` 验证快照、加密和恢复（需要本机安装 `age`）。
