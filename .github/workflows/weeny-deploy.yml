@@ -1,0 +1,63 @@
+name: Deploy blog to Weeny
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: imnerd-weeny-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'lizheming/imnerd.org' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: weeny-production
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24.23.0'
+      - name: Set up runner-local deployment paths
+        run: |
+          {
+            printf 'WEENY_CONFIG_DIR=%s/imnerd-weeny-auth/profile\n' "$RUNNER_TEMP"
+            printf 'WEENY_SSH_KEY_FILE=%s/imnerd-weeny-auth/key\n' "$RUNNER_TEMP"
+            printf 'WEENY_KNOWN_HOSTS_FILE=%s/imnerd-weeny-auth/known_hosts\n' "$RUNNER_TEMP"
+            printf 'DEPLOY_DIR=%s/imnerd-weeny-app\n' "$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
+      - name: Validate and stage deployment files
+        run: |
+          node --test deploy/cloudflare-apex/worker.test.mjs
+          mkdir -m 700 "$DEPLOY_DIR"
+          bash scripts/prepare-weeny-release.sh "$GITHUB_SHA" "$DEPLOY_DIR"
+      - name: Install dedicated Weeny SSH credentials
+        env:
+          PRIVATE_KEY: ${{ secrets.WEENY_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.WEENY_KNOWN_HOSTS }}
+        run: |
+          : "${PRIVATE_KEY:?Missing WEENY_SSH_PRIVATE_KEY environment secret}"
+          : "${KNOWN_HOSTS:?Missing WEENY_KNOWN_HOSTS environment secret}"
+          umask 077
+          install -d -m 700 "$(dirname "$WEENY_SSH_KEY_FILE")"
+          printf '%s\n' "$PRIVATE_KEY" > "$WEENY_SSH_KEY_FILE"
+          printf '%s\n' "$KNOWN_HOSTS" > "$WEENY_KNOWN_HOSTS_FILE"
+      - name: Deploy to the existing Weeny app
+        env:
+          WEENY_TOKEN: ${{ secrets.WEENY_TOKEN }}
+          WEENY_SERVER: ${{ vars.WEENY_SERVER }}
+        run: |
+          : "${WEENY_TOKEN:?Missing WEENY_TOKEN environment secret}"
+          : "${WEENY_SERVER:?Missing WEENY_SERVER environment variable}"
+          # Use the existing app's build, start, and health commands. --all keeps
+          # the generated lock (ignored by Git) in this curated staging directory.
+          npx --yes weeny-cloud@0.18.2 push "$DEPLOY_DIR" imnerd-org \
+            --server "$WEENY_SERVER" --tag "$GITHUB_SHA" --all
+      - name: Remove temporary deployment credentials
+        if: always()
+        run: rm -rf -- "${RUNNER_TEMP:?}/imnerd-weeny-auth"

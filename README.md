@@ -18,3 +18,18 @@ npm start
 ## 线上部署
 
 Vercel Functions 的可写文件系统是临时目录。线上切换到 SQLite 时，先暂停 PostgreSQL 的业务写入并重新生成一份快照，再把 SQLite 文件和应用一起迁到有持久磁盘的主机。部署后验证读写，再切换流量。
+
+### 通过 GitHub Actions 手动部署到 Weeny
+
+在仓库设置创建 `weeny-production` Environment，将可部署分支限制为 `main`。
+按 [Weeny 官方 CI 示例](https://github.com/weeny-cloud/cli/blob/main/examples/github-actions.yml)
+准备专用的部署登录凭据、已注册的 SSH 密钥和经核验的 SSH 主机指纹。不要复用个人登录或把凭据写进仓库。
+
+在这个 Environment 下设置：
+
+- Secrets：`WEENY_TOKEN`、`WEENY_SSH_PRIVATE_KEY`、`WEENY_KNOWN_HOSTS`
+- Variable：`WEENY_SERVER`，填写现有服务器的名称或 ID
+
+然后从 `main` 在 Actions 手动运行 **Deploy blog to Weeny**。工作流部署到已有的 `imnerd-org`，
+沿用 Weeny 上保存的构建、启动和健康检查命令。锁文件只在临时目录生成，不提交仓库。
+数据库和上传文件继续放在 Weeny 的持久目录。不会部署 Cloudflare Worker，也不会在合并 PR 时自动部署。
