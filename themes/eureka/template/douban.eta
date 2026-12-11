@@ -178,7 +178,9 @@
               <a href="https://movie.douban.com/subject/<%= douban.id %>/" target="_blank">
                 <div class="sc-hKFxyN HPRth">
                   <div class="lazyload-wrapper">
-                    <img class="lazy entered error" data-src="https://dou.img.lithub.cc/movie/<%=douban.id%>%>.jpg" referrer-policy="no-referrer" loading="lazy" alt="<%=douban.title%>" width="150" height="220" data-ll-status="error" src="https://dou.img.lithub.cc/movie/<%=douban.id%>.jpg">
+                    <% if (douban.poster) { %>
+                      <img src="<%= douban.poster %>" referrerpolicy="no-referrer" loading="lazy" alt="<%= douban.title %>" width="150" height="220">
+                    <% } %>
                   </div>
                 </div>
                 <div class="sc-iCoGMd kMthTr"><%=douban.title%></div>
