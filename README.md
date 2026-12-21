@@ -10,10 +10,17 @@ SQLite 使用 Node.js 内置的 `node:sqlite`，支持 Node.js 24.x（24.15.0 �
 
 ```sh
 FK_DB_SCHEMA=firekylin FK_DB_SSL=require npm run migrate:sqlite
+npm run migrate
 npm start
 ```
 
 脚本使用只读一致性快照，迁移 `firekylin` schema 内的业务表。迁移通过校验后才写出目标文件，已有目标文件会保留。可在迁移命令末尾加上 `-- /path/to/snapshot.sqlite` 指定新文件，再通过 `FK_DB_PATH` 让博客使用该文件。博客通过 `FK_DB_PREFIX` 选择表前缀，默认是 `fk_`。SQLite 文件含有站点配置和用户数据，已从 Git 和 Vercel 部署中排除。
+
+## 启用文章划词评论
+
+项目使用外部迁移模式，启动时不会自动更新表结构。升级到 Firekylin 2.20.0 时，先备份 SQLite 数据库，在部署主机安装新版依赖后，使用与博客相同的 `FK_DB_PATH` 和 `FK_DB_PREFIX` 运行 `npm run migrate`。迁移成功后再启动新版博客。此命令会执行 Firekylin 待完成的迁移，包括为评论表添加可空的 `anchor` 字段，已有评论无需回填。
+
+在后台「评论设置 → 展示设置」打开「划词评论」并保存。此功能默认关闭。Eureka 仅在允许评论的文章正文中启用划词，独立页面和碎语沿用原有评论方式。
 
 ## 线上部署
 

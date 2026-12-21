@@ -5,6 +5,7 @@
     "start": "node --env-file-if-exists=.env ./node_modules/firekylin/bin/firekylin.js",
     "dev": "firekylin -D",
     "build": "node ./scripts/build-static.js",
+    "migrate": "node --env-file-if-exists=.env ./node_modules/firekylin/bin/firekylin.js migrate",
     "migrate:sqlite": "node --env-file-if-exists=.env ./scripts/migrate-postgres-to-sqlite.js"
   },
   "dependencies": {
