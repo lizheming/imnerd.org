@@ -1,1 +1,4 @@
-<%~ firekylin.comment({ title: '' }) %>
+<%~ firekylin.comment({
+  title: '',
+  annotationRoot: firekylin.annotationRoot
+}) %>

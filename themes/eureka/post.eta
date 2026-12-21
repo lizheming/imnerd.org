@@ -25,7 +25,7 @@ const ageDays = Math.max(0, Math.floor((Date.now() - new Date(post.update_time |
     </div>
     <% } %>
   
-    <div class="content"><%~ archive.content() %></div>
+    <div class="content" data-post-content><%~ archive.content() %></div>
     <% if (post.tag && post.tag.length) { %><div class="tags"><% post.tag.forEach(tag => { %><a href="/tag/<%= tag.pathname %>">#<%= tag.name %></a><% }) %></div><% } %>
     <% if (site.themeConfig.postCopyright) { %><div class="copyright"><%~ site.themeConfig.postCopyright %></div><% } %>
     <div class="post-extras"><%~ include('./layouts/partials/components/post-edit', {post, spriteUrl: site.themeUrl('res/fontawesome/all.svg')}) %><%~ include('./layouts/partials/components/post-author', {post, archive, spriteUrl: site.themeUrl('res/fontawesome/all.svg')}) %></div>
@@ -33,7 +33,9 @@ const ageDays = Math.max(0, Math.floor((Date.now() - new Date(post.update_time |
       <div><% if (post.prev && post.prev.title) { %><span>上一篇</span><a href="/post/<%= post.prev.pathname %>.html"><%= post.prev.title %></a><% } %></div>
       <div><% if (post.next && post.next.title) { %><span>下一篇</span><a href="/post/<%= post.next.pathname %>.html"><%= post.next.title %></a><% } %></div>
     </nav><% } %>
-    <% if (archive.allow('comment')) { %><%~ await includeAsync('./inc/comment', {siteOptions: site}) %><% } %>
+    <% if (archive.allow('comment')) { %>
+      <%~ await includeAsync('./inc/comment', {annotationRoot: '[data-post-content]'}) %>
+    <% } %>
   </article>
   <aside class="col-span-2" aria-label="文章目录"><%~ include('./layouts/partials/components/post-toc') %></aside>
 </div>
