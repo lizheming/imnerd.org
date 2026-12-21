@@ -8,7 +8,7 @@
     "migrate:sqlite": "node --env-file-if-exists=.env ./scripts/migrate-postgres-to-sqlite.js"
   },
   "dependencies": {
-    "firekylin": "2.19.8",
+    "firekylin": "2.20.0",
     "firekylin-plugin-comment-import": "1.0.0",
     "firekylin-plugin-friend-links": "1.0.0",
     "firekylin-plugin-markdown-route": "1.0.0",
